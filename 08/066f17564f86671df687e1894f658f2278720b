@@ -1,0 +1,21 @@
+AGENTS.md
+  s_33618531b05c81::t_0c1bd144e60558 3
+.gitignore
+  s_33618531b05c81::t_b4dbd5861ea6e3 4-6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.20",
+  "base_commit_sha": "08066f17564f86671df687e1894f658f2278720b",
+  "prompts": {},
+  "sessions": {
+    "s_33618531b05c81": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "fdad4435-0e94-4837-8b21-04ffd5c07ecb",
+        "model": "grok-4.5"
+      },
+      "human_author": "uratmangun <17805677+uratmangun@users.noreply.github.com>"
+    }
+  }
+}
