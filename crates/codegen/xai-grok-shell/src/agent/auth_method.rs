@@ -29,6 +29,10 @@ pub const XAI_API_KEY_ENV_VAR: &str = "XAI_API_KEY";
 /// so existing deployments that use the old name keep working.
 pub const LEGACY_XAI_API_KEY_ENV_VAR: &str = "GROK_CODE_XAI_API_KEY";
 
+/// Plain-text file under grok home (`~/.grok/api_key`) for persistent BYOK
+/// without exporting an env var each shell.
+pub const API_KEY_FILE_NAME: &str = "api_key";
+
 /// Read the API key from the environment.
 ///
 /// Checks `XAI_API_KEY` first, then falls back to the legacy
@@ -42,6 +46,31 @@ pub fn has_xai_api_key_env() -> bool {
     read_xai_api_key_env().is_ok()
 }
 
+/// Read a non-empty API key from `~/.grok/api_key` (or `$GROK_HOME/api_key`).
+pub fn read_api_key_file() -> Option<String> {
+    let path = crate::util::grok_home::grok_home().join(API_KEY_FILE_NAME);
+    let contents = std::fs::read_to_string(&path).ok()?;
+    let trimmed = contents.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_owned())
+    }
+}
+
+/// Resolve a BYOK API key without requiring an interactive login.
+///
+/// Order: env → `~/.grok/api_key` → `auth.json` `xai::api_key` scope.
+pub fn resolve_byok_api_key() -> Option<String> {
+    non_empty_opt(read_xai_api_key_env().ok())
+        .or_else(read_api_key_file)
+        .or_else(|| crate::auth::read_api_key(&crate::util::grok_home::grok_home()))
+}
+
+fn non_empty_opt(key: Option<String>) -> Option<String> {
+    key.map(|k| k.trim().to_string()).filter(|k| !k.is_empty())
+}
+
 /// Whether `xai.api_key` should be advertised (and pushed FIRST) when building
 /// the `auth_methods` list at `initialize()` time.
 ///
@@ -49,17 +78,10 @@ pub fn has_xai_api_key_env() -> bool {
 /// exist (no global `XAI_API_KEY`). Deferring it made BYOK users hit the login
 /// screen because the pager uses `auth_methods.first()` for startup metadata.
 ///
-/// [`build_auth_methods`] consumes this predicate and pins the ordering;
-/// its tests catch call-site and predicate regressions.
+/// Also true when a persistent BYOK source exists (`~/.grok/api_key` or
+/// auth.json `xai::api_key`), so no `export XAI_API_KEY` is required.
 ///
-/// Probes `std::env` at call time and consults each `ModelEntry` for a
-/// resolvable api_key/env_key -- both inputs can change between calls, so the
-/// result is not cached.
-///
-/// `disable_api_key_auth` (`[grok_com_config] disable_api_key_auth` /
-/// `GROK_DISABLE_API_KEY_AUTH`) is the admin kill switch: when true the
-/// method is never advertised, regardless of available credentials, so
-/// `XAI_API_KEY` can't bypass a deployment's forced IdP login.
+/// `disable_api_key_auth` is the admin kill switch.
 pub fn should_advertise_xai_api_key<'a, I>(disable_api_key_auth: bool, models: I) -> bool
 where
     I: IntoIterator<Item = &'a ModelEntry>,
@@ -67,7 +89,7 @@ where
     if disable_api_key_auth {
         return false;
     }
-    has_xai_api_key_env() || models.into_iter().any(ModelEntry::has_own_credentials)
+    resolve_byok_api_key().is_some() || models.into_iter().any(ModelEntry::has_own_credentials)
 }
 
 /// Inputs to [`build_auth_methods`].

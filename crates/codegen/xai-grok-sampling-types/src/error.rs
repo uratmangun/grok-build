@@ -322,7 +322,16 @@ impl SamplingError {
             SamplingError::EventStreamError(_) => true,
             SamplingError::StreamError { .. } => true,
             SamplingError::IdleTimeout { .. } => false,
-            SamplingError::EmptyResponse { .. } => true,
+            // Clean empty `finish_reason=stop` with no visible content is
+            // deterministic for some BYOK proxies (e.g. Cursor-routed models
+            // that ignore OpenAI tools and return an empty stop). Retrying
+            // burns the full empty-response budget (~6 min) for no gain.
+            // Reasoning-only empties stay retryable — a resample can yield
+            // visible content.
+            SamplingError::EmptyResponse { context } => {
+                !(matches!(context.reason, EmptyReason::NoVisibleContent)
+                    && context.finish_reason.as_deref() == Some("stop"))
+            }
             SamplingError::MaxTokensTruncation => false,
             SamplingError::DoomLoopDetected { .. } => true,
         }
@@ -1159,5 +1168,46 @@ mod tests {
             !err.is_retryable(),
             "direct 400 must not be retryable by is_retryable()"
         );
+    }
+
+    #[test]
+    fn empty_no_visible_content_stop_is_not_retryable() {
+        let err = SamplingError::EmptyResponse {
+            context: EmptyResponseContext {
+                reason: EmptyReason::NoVisibleContent,
+                had_reasoning: false,
+                content_len: 0,
+                tool_call_count: 0,
+                finish_reason: Some("stop".into()),
+                completion_tokens: Some(0),
+                reasoning_tokens: Some(0),
+                prompt_tokens: Some(10),
+                model: "cursor-grok-4.5-high".into(),
+                first_choice_seen: true,
+            },
+        };
+        assert!(
+            !err.is_retryable(),
+            "deterministic empty stop must fail fast"
+        );
+    }
+
+    #[test]
+    fn empty_reasoning_only_remains_retryable() {
+        let err = SamplingError::EmptyResponse {
+            context: EmptyResponseContext {
+                reason: EmptyReason::ReasoningOnly,
+                had_reasoning: true,
+                content_len: 0,
+                tool_call_count: 0,
+                finish_reason: Some("stop".into()),
+                completion_tokens: Some(20),
+                reasoning_tokens: Some(20),
+                prompt_tokens: Some(10),
+                model: "grok-4.5".into(),
+                first_choice_seen: true,
+            },
+        };
+        assert!(err.is_retryable());
     }
 }

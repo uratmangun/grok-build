@@ -92,6 +92,10 @@ pub struct GrokComConfig {
     /// multi-method fallthrough. Config.toml only (`[auth] preferred_method`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preferred_method: Option<PreferredAuthMethod>,
+    /// Persistent BYOK API key (`[auth] api_key = "..."` in config.toml).
+    /// Preferred over interactive grok.com login when set. Never logged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api_key: Option<String>,
 }
 /// Team login restriction. TOML string or array; an empty array fails closed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -301,7 +305,9 @@ impl Default for GrokComConfig {
                 .ok()
                 .map(|v| env_flag_enabled(&v)),
             force_login_team_uuid: None,
-            preferred_method: None,
+            // Fork default: BYOK / API key — never force browser/device login.
+            preferred_method: Some(PreferredAuthMethod::ApiKey),
+            api_key: None,
         }
     }
 }
@@ -425,6 +431,7 @@ mod tests {
         .expect("parse");
         assert_eq!(cfg.preferred_method, Some(PreferredAuthMethod::Oidc));
         let cfg: GrokComConfig = toml::from_str("").expect("parse empty");
-        assert_eq!(cfg.preferred_method, None);
+        // Fork default: BYOK / api_key so browser login is never the default.
+        assert_eq!(cfg.preferred_method, Some(PreferredAuthMethod::ApiKey));
     }
 }

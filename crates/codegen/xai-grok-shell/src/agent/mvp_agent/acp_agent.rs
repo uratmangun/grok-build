@@ -264,19 +264,29 @@ impl acp::Agent for MvpAgent {
             }),
             ),
         );
+        // Promote any persistent BYOK source into the process env so tools /
+        // voice / shared_api_key_provider see it without requiring `export`.
         if !self.cfg.borrow().grok_com_config.api_key_auth_disabled()
             && auth_method::read_xai_api_key_env().is_err()
-            && let Some(api_key) = crate::auth::read_api_key(
-                &crate::util::grok_home::grok_home(),
-            )
         {
-            unsafe { std::env::set_var("XAI_API_KEY", &api_key) };
-            tracing::info!("auth: loaded API key from auth.json (xai::api_key scope)");
-            xai_grok_telemetry::unified_log::info(
-                "auth: loaded API key from auth.json (xai::api_key scope)",
-                None,
-                None,
-            );
+            let from_cfg = self
+                .cfg
+                .borrow()
+                .grok_com_config
+                .api_key
+                .as_deref()
+                .map(str::trim)
+                .filter(|k| !k.is_empty())
+                .map(str::to_owned);
+            if let Some(api_key) = from_cfg.or_else(auth_method::resolve_byok_api_key) {
+                unsafe { std::env::set_var("XAI_API_KEY", &api_key) };
+                tracing::info!("auth: loaded persistent BYOK API key into process env");
+                xai_grok_telemetry::unified_log::info(
+                    "auth: loaded persistent BYOK API key into process env",
+                    None,
+                    None,
+                );
+            }
         }
         let disable_api_key_auth = self
             .cfg

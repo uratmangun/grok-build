@@ -9,7 +9,9 @@
 //! - 500, 502, 503, 504, 520 (server errors)
 //! - Connection errors (timeout, refused, reset)
 //! - `EventStreamError` / `StreamError` (mid-stream failures)
-//! - `EmptyResponse` (model returned no content/tool calls)
+//! - `EmptyResponse` reasoning-only (model returned reasoning but no content/tools)
+//!   — clean `NoVisibleContent` + `finish_reason=stop` is **not** retried
+//!   (deterministic empty from tool-incompatible BYOK providers)
 //!
 //! **Retried with lower cap** ([`RATE_LIMIT_RETRY_THRESHOLD`] = 2):
 //! - 429 (rate limited) — avoids burning long waits

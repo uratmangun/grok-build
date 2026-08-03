@@ -321,7 +321,7 @@ impl AuthManager {
             tracing::warn!("GROK_AUTH set but failed to parse as JSON, falling back to file");
         }
 
-        let (auth, auth_read_detail, initial_disk_state) = match read_auth_json(&path) {
+        let (mut auth, auth_read_detail, initial_disk_state) = match read_auth_json(&path) {
             Ok(map) => {
                 let found = lookup_auth(&map, &scope);
                 // If lookup_auth skipped a legacy WebLogin token, remove the
@@ -382,6 +382,80 @@ impl AuthManager {
             None,
             Some(auth_read_detail),
         );
+
+        // BYOK (persistent): prefer a static API key over interactive
+        // browser/device login. Sources (first win): config.toml `[auth] api_key`,
+        // env (`XAI_API_KEY` / legacy), `~/.grok/api_key` file, auth.json
+        // `xai::api_key`. When preferred_method is ApiKey (the fork default),
+        // also drop an expired/unusable OIDC session so we never re-open the
+        // grok.com login screen.
+        let prefer_api_key = !matches!(
+            grok_com_config.preferred_method,
+            Some(super::config::PreferredAuthMethod::Oidc)
+        );
+
+        if !grok_com_config.api_key_auth_disabled() {
+            let file_key = {
+                let p = grok_home.join(crate::agent::auth_method::API_KEY_FILE_NAME);
+                std::fs::read_to_string(&p)
+                    .ok()
+                    .map(|s| s.trim().to_owned())
+                    .filter(|s| !s.is_empty())
+            };
+            let byok = non_empty_key(grok_com_config.api_key.clone())
+                .or_else(|| {
+                    non_empty_key(crate::agent::auth_method::read_xai_api_key_env().ok())
+                })
+                .or_else(|| file_key)
+                .or_else(|| {
+                    // Disk scope may exist even when the OAuth scope lookup above
+                    // returned an expired OIDC session.
+                    let map = read_auth_json(&path).ok()?;
+                    non_empty_key(
+                        map.get(super::model::API_KEY_SCOPE)
+                            .map(|a| a.key.clone()),
+                    )
+                });
+
+            // Prefer BYOK whenever we have a key and are not pinned to OIDC —
+            // including when a still-"valid" OIDC session exists. This fork
+            // defaults to API-key auth; never fall back to browser re-login.
+            let should_use_byok = prefer_api_key
+                && (auth.is_none()
+                    || auth
+                        .as_ref()
+                        .is_some_and(|a| a.auth_mode != AuthMode::ApiKey));
+
+            if let Some(key) = byok {
+                if should_use_byok || auth.is_none() {
+                    let mut synth = GrokAuth::default();
+                    synth.key = key.clone();
+                    synth.auth_mode = AuthMode::ApiKey;
+                    synth.create_time = Utc::now();
+                    auth = Some(synth);
+                    tracing::info!("auth: using persistent BYOK API key (no browser login)");
+                    xai_grok_telemetry::unified_log::info(
+                        "auth: using persistent BYOK API key (no browser login)",
+                        None,
+                        None,
+                    );
+                    // Persist so the next launch needs neither env nor re-login.
+                    let _ = crate::auth::store_api_key(grok_home, &key);
+                }
+            } else if prefer_api_key {
+                // No key yet — drop any OIDC/session credential so the pager
+                // never opens the interactive grok.com / device login screen.
+                if auth
+                    .as_ref()
+                    .is_some_and(|a| a.auth_mode != AuthMode::ApiKey)
+                {
+                    tracing::info!(
+                        "auth: ignoring OIDC/session credential (BYOK preferred; no browser login)"
+                    );
+                    auth = None;
+                }
+            }
+        }
 
         let manager = Self::assemble(
             auth,

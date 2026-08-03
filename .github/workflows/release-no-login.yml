@@ -1,0 +1,108 @@
+name: Release no-login
+
+# Build and publish the BYOK / no-browser-login grok binary.
+# Triggers on every push to `no-login` (and manual dispatch).
+# `main` stays identical to upstream and does not release from this workflow.
+
+on:
+  push:
+    branches:
+      - no-login
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-no-login-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  build-linux-x64:
+    name: Build linux x86_64
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install DotSlash (for bin/protoc)
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/dotslash.tar.gz \
+            https://github.com/facebook/dotslash/releases/latest/download/dotslash-linux-x86_64.tar.gz
+          sudo tar -xzf /tmp/dotslash.tar.gz -C /usr/local/bin dotslash
+          /usr/bin/env dotslash --help >/dev/null
+
+      - name: Put repo bin/ on PATH
+        run: echo "${GITHUB_WORKSPACE}/bin" >> "$GITHUB_PATH"
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.92.0"
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "."
+          cache-targets: true
+
+      - name: Build release binary
+        run: cargo build -p xai-grok-pager-bin --release
+
+      - name: Stage artifact
+        id: stage
+        run: |
+          set -euo pipefail
+          VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' crates/codegen/xai-grok-pager-bin/Cargo.toml | head -1)"
+          SHA="$(git rev-parse --short HEAD)"
+          TAG="no-login-${VERSION}-${SHA}"
+          OUT_DIR="${RUNNER_TEMP}/grok-dist"
+          mkdir -p "$OUT_DIR"
+          cp target/release/xai-grok-pager "$OUT_DIR/grok"
+          cp target/release/xai-grok-pager "$OUT_DIR/grok-linux-x86_64"
+          chmod +x "$OUT_DIR/grok" "$OUT_DIR/grok-linux-x86_64"
+          "$OUT_DIR/grok" --version
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "out_dir=${OUT_DIR}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: grok-linux-x86_64
+          path: |
+            ${{ steps.stage.outputs.out_dir }}/grok
+            ${{ steps.stage.outputs.out_dir }}/grok-linux-x86_64
+          if-no-files-found: error
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.stage.outputs.tag }}
+          name: no-login ${{ steps.stage.outputs.version }} (${{ github.sha }})
+          target_commitish: no-login
+          generate_release_notes: true
+          body: |
+            BYOK / no browser-login build from branch `no-login`.
+
+            Install:
+            ```sh
+            # download `grok` from this release assets, then:
+            mkdir -p ~/.grok/downloads ~/.grok/bin ~/.local/bin
+            install -m 755 grok ~/.grok/downloads/grok
+            ln -sfn ../downloads/grok ~/.grok/bin/grok
+            ln -sfn ~/.grok/bin/grok ~/.local/bin/grok
+            ```
+
+            Set an API key (`XAI_API_KEY`, `~/.grok/api_key`, or `[auth] api_key`) — no device login required.
+          files: |
+            ${{ steps.stage.outputs.out_dir }}/grok
+            ${{ steps.stage.outputs.out_dir }}/grok-linux-x86_64
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
