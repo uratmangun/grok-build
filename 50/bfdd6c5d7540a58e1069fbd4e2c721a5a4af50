@@ -1,0 +1,33 @@
+AGENTS.md
+  s_33618531b05c81::t_69f0225fe2f9a2 1-64
+.github/workflows/release-no-login.yml
+  s_33618531b05c81::t_087a00db5af984 1-108
+crates/codegen/xai-grok-sampler/src/retry.rs
+  s_33618531b05c81::t_491552c20053ea 12-14
+crates/codegen/xai-grok-sampling-types/src/error.rs
+  s_33618531b05c81::t_d5e0afb51e4c3a 325-334,1172-1212
+crates/codegen/xai-grok-shell/src/agent/auth_method.rs
+  s_33618531b05c81::t_8f7edf7949449b 32-35,49-73,81-82,84,92
+crates/codegen/xai-grok-shell/src/agent/mvp_agent/acp_agent.rs
+  s_33618531b05c81::t_bf4bfde754b7bc 267-268,272-289
+crates/codegen/xai-grok-shell/src/auth/config.rs
+  s_33618531b05c81::t_10b7c59957b94f 95-98,308-310,434-435
+crates/codegen/xai-grok-shell/src/auth/manager.rs
+  s_33618531b05c81::t_836c52dea9a533 324,386-459
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.20",
+  "base_commit_sha": "50bfdd6c5d7540a58e1069fbd4e2c721a5a4af50",
+  "prompts": {},
+  "sessions": {
+    "s_33618531b05c81": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "fdad4435-0e94-4837-8b21-04ffd5c07ecb",
+        "model": "grok-4.5"
+      },
+      "human_author": "uratmangun <17805677+uratmangun@users.noreply.github.com>"
+    }
+  }
+}
