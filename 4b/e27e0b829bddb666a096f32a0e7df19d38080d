@@ -1,0 +1,19 @@
+.github/workflows/release-no-login.yml
+  s_33618531b05c81::t_2fb9321e27841a 37-39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.20",
+  "base_commit_sha": "4be27e0b829bddb666a096f32a0e7df19d38080d",
+  "prompts": {},
+  "sessions": {
+    "s_33618531b05c81": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "fdad4435-0e94-4837-8b21-04ffd5c07ecb",
+        "model": "grok-4.5"
+      },
+      "human_author": "uratmangun <17805677+uratmangun@users.noreply.github.com>"
+    }
+  }
+}
