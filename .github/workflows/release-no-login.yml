@@ -34,8 +34,9 @@ jobs:
         run: |
           set -euo pipefail
           curl -fsSL -o /tmp/dotslash.tar.gz \
-            https://github.com/facebook/dotslash/releases/latest/download/dotslash-linux-x86_64.tar.gz
-          sudo tar -xzf /tmp/dotslash.tar.gz -C /usr/local/bin dotslash
+            https://github.com/facebook/dotslash/releases/latest/download/dotslash-ubuntu-22.04.x86_64.tar.gz
+          sudo tar -xzf /tmp/dotslash.tar.gz -C /usr/local/bin
+          command -v dotslash
           /usr/bin/env dotslash --help >/dev/null
 
       - name: Put repo bin/ on PATH
