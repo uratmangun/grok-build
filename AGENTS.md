@@ -1,6 +1,6 @@
 # grok-build (no-login fork)
 
-Private working fork of [xai-org/grok-build](https://github.com/xai-org/grok-build) that keeps **API-key / BYOK auth** (no browser login) on a dedicated branch while `main` tracks upstream.
+Public fork of [xai-org/grok-build](https://github.com/xai-org/grok-build) that keeps **API-key / BYOK auth** (no browser login) on a dedicated branch while `main` tracks upstream.
 
 ## Remotes
 
